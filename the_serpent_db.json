@@ -1,0 +1,66 @@
+{
+    "users": {
+        "5172195739": {
+            "name": "الإمبراطور",
+            "role": "إمبراطور",
+            "balance": 4.0,
+            "team": [
+                "8446686731"
+            ],
+            "parent_id": null,
+            "joined_at": "2026-03-20T06:54:32.223246",
+            "invite_code": "RD6ZBQ",
+            "username": "Il27ll"
+        },
+        "8446686731": {
+            "name": "Test test test",
+            "role": "موظف",
+            "balance": 20.0,
+            "team": [],
+            "parent_id": "5172195739",
+            "joined_at": "2026-03-20T07:11:49.255390",
+            "invite_code": "SNSJ3V",
+            "username": "Lenau700"
+        }
+    },
+    "services": {
+        "1": {
+            "name": "canva pro ♾️",
+            "price": 70.0,
+            "commission_rates": {
+                "موظف": 20.0,
+                "قائد": 4.0,
+                "مشرف": 2.0,
+                "شريك": 1.0,
+                "إمبراطورة": 0.5
+            }
+        }
+    },
+    "orders": [
+        {
+            "order_id": "1",
+            "user_id": "8446686731",
+            "service_id": "1",
+            "status": "approved",
+            "customer_data": "33e3e36fg",
+            "activation_code": "PA7Q2T6Q",
+            "timestamp": "2026-03-20T07:18:08.639196"
+        },
+        {
+            "order_id": "2",
+            "user_id": "8446686731",
+            "service_id": "1",
+            "status": "pending",
+            "customer_data": "Dgheyt3ru",
+            "activation_code": null,
+            "timestamp": "2026-03-20T07:33:25.159900"
+        }
+    ],
+    "tasks": [],
+    "settings": {
+        "payment_methods": [],
+        "levels": ["موظف", "قائد", "مشرف", "شريك", "إمبراطورة", "إمبراطور"],
+        "marketing_type": "تسويق تسلسلي",
+        "recovery_email": "لم يتم التحديد بعد"
+    }
+}
