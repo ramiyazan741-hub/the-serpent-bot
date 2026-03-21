@@ -1,24 +1,10 @@
-lyKeyboardMarkup(keyboard, resize_keyboard=True)
-
-# --- Helper: Check Admin/Partner ---
-def is_admin_or_partner(user_id):
-        user = db.get_user(user_id)
-        return user_id == ADMIN_ID or (user and user.get('level') in ['شريك', 'إمبراطور', 'إمبراطورة'])
-    
-# --- Command Handlers ---
-async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
-        user_id = update.effective_user.id
-        username = update.effective_user.username or "Unknown"
-        
-        if not db.get_user(user_id):
-                    db.add_user(user_id, username)
-                    if user_id != ADMIN_ID:
-                            import os
+import os
 import logging
 import random
 import string
 import asyncio
 import io
+import json
 import traceback
 from datetime import datetime
 from dotenv import load_dotenv
@@ -40,7 +26,6 @@ logger = logging.getLogger(__name__)
 
 # --- Flask Web Server for Render ---
 app = Flask('')
-
 @app.route('/')
 def home():
     return "The Serpent Empire Bot is Running! 🐍👑"
@@ -51,6 +36,7 @@ def run_web_server():
 
 def keep_alive():
     t = Thread(target=run_web_server)
+    t.daemon = True
     t.start()
 
 # State & Security Management
@@ -69,32 +55,20 @@ async def is_flooding(user_id):
     LAST_INTERACTION[user_id] = now
     return False
 
-# --- Global Error Handler ---
-async def error_handler(update: object, context: ContextTypes.DEFAULT_TYPE) -> None:
-    logger.error(msg="Exception while handling an update:", exc_info=context.error)
-    try:
-        error_msg = f"⚠️ **خطأ في النظام!**\n\n`{str(context.error)}`"
-        await context.bot.send_message(chat_id=ADMIN_ID, text=error_msg, parse_mode='Markdown')
-    except: pass
-
-# --- Keyboards ---
-def get_admin_keyboard():
+# --- Helper: Keyboards ---
+def get_main_keyboard(user_id):
+    user = db.get_user(user_id)
     keyboard = [
-        [KeyboardButton("👑 لوحة التحكم"), KeyboardButton("📊 الإحصائيات")],
-        [KeyboardButton("➕ إضافة خدمة"), KeyboardButton("➖ حذف خدمة")],
-        [KeyboardButton("👥 إدارة الموظفين"), KeyboardButton("📢 إذاعة رسالة")],
-        [KeyboardButton("📜 الطلبات المعلقة"), KeyboardButton("🎯 إضافة مهمة")],
-        [KeyboardButton("💳 طرق الدفع"), KeyboardButton("📧 إيميل الاسترداد")],
-        [KeyboardButton("🐍 فريقي الشخصي"), KeyboardButton("💾 نسخة احتياطية")]
+        [KeyboardButton("👤 ملفي الشخصي"), KeyboardButton("💰 سحب الأرباح")],
+        [KeyboardButton("📊 إحصائياتي"), KeyboardButton("🏆 المتصدرين")],
+        [KeyboardButton("📢 القوانين"), KeyboardButton("🆘 الدعم الفني")]
     ]
-    return ReplyKeyboardMarkup(keyboard, resize_keyboard=True)
-
-def get_employee_keyboard():
-    keyboard = [
-        [KeyboardButton("🛒 طلب تفعيل"), KeyboardButton("💰 رصيدي")],
-        [KeyboardButton("👥 فريقي"), KeyboardButton("📈 المتصدرين")],
-        [KeyboardButton("📋 المهام والتحديات"), KeyboardButton("📞 تواصل مع الإدارة")]
-    ]
+    
+    if user_id == ADMIN_ID:
+        keyboard.append([KeyboardButton("⚙️ لوحة الإدارة")])
+    elif user and user.get('level') in ['شريك', 'إمبراطور', 'إمبراطورة']:
+        keyboard.append([KeyboardButton("👑 لوحة الشركاء")])
+        
     return ReplyKeyboardMarkup(keyboard, resize_keyboard=True)
 
 # --- Helper: Check Admin/Partner ---
@@ -109,13 +83,14 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     
     if not db.get_user(user_id):
         db.add_user(user_id, username)
-        if user_id != ADMIN_ID:
-            await context.bot.send_message(chat_id=ADMIN_ID, text=f"🆕 موظف جديد انضم: @{username} ({user_id})")
-
-    if user_id == ADMIN_ID:
-        await update.message.reply_text("👑 أهلاً بك يا إمبراطور في عرشك.", reply_markup=get_admin_keyboard())
-    else:
-        await update.message.reply_text("🐍 أهلاً بك في إمبراطورية الثعبان. ابدأ العمل الآن!", reply_markup=get_employee_keyboard())
+        
+    welcome_text = (
+        "🐍👑 **أهلاً بك في إمبراطورية الثعبان** 👑🐍\n\n"
+        "أنت الآن جزء من أقوى نظام لإدارة الموظفين والعمولات.\n"
+        "استخدم القائمة أدناه للبدء في رحلتك."
+    )
+    
+    await update.message.reply_text(welcome_text, reply_markup=get_main_keyboard(user_id), parse_mode='Markdown')
 
 async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not update.message or not update.message.text: return
@@ -124,58 +99,56 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     if await is_flooding(user_id): return
 
-    # Admin Logic
-    if user_id == ADMIN_ID:
-        if text == "👑 لوحة التحكم":
-            await update.message.reply_text("🛠️ اختر من القائمة لإدارة الإمبراطورية.")
-        elif text == "💾 نسخة احتياطية":
-            backup_file = db.create_backup()
-            await update.message.reply_document(document=open(backup_file, 'rb'), caption="✅ نسخة احتياطية كاملة.")
-        # Add more admin handlers here...
-
-    # Employee Logic
-    if text == "💰 رصيدي":
+    if text == "👤 ملفي الشخصي":
         user = db.get_user(user_id)
-        await update.message.reply_text(f"💰 رصيدك الحالي: {user.get('balance', 0)}$\n📈 رتبتك: {user.get('level', 'موظف')}")
-    elif text == "🛒 طلب تفعيل":
-        services = db.get_services()
-        if not services:
-            await update.message.reply_text("❌ لا توجد خدمات متاحة حالياً.")
-            return
-        keyboard = [[InlineKeyboardButton(s['name'], callback_query_data=f"srv_{s['id']}")] for s in services]
-        await update.message.reply_text("🎯 اختر الخدمة التي تريد تفعيلها:", reply_markup=InlineKeyboardMarkup(keyboard))
+        profile = (
+            f"👤 **الملف الشخصي**\n\n"
+            f"🆔 المعرف: `{user_id}`\n"
+            f"🎖 الرتبة: {user.get('level', 'موظف')}\n"
+            f"💰 الرصيد: {user.get('balance', 0)} نقطة\n"
+            f"📈 إجمالي الطلبات: {user.get('total_orders', 0)}"
+        )
+        await update.message.reply_text(profile, parse_mode='Markdown')
+    
+    elif text == "⚙️ لوحة الإدارة" and user_id == ADMIN_ID:
+        keyboard = [
+            [InlineKeyboardButton("➕ إضافة موظف", callback_data="admin_add_user")],
+            [InlineKeyboardButton("📊 تقرير شامل", callback_data="admin_report")],
+            [InlineKeyboardButton("💾 نسخة احتياطية", callback_data="admin_backup")]
+        ]
+        await update.message.reply_text("⚙️ **لوحة التحكم الإدارية**", reply_markup=InlineKeyboardMarkup(keyboard), parse_mode='Markdown')
 
 async def button_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
-    await query.answer()
-    data = query.data
     user_id = query.from_user.id
+    data = query.data
 
-    if data.startswith("srv_"):
-        service_id = data.split("_")[1]
-        # Handle service selection...
-        await query.edit_message_text(f"✅ تم اختيار الخدمة. يرجى إرسال البيانات المطلوبة.")
+    await query.answer()
 
-async def main():
-    # Start Web Server
+    if data == "admin_backup" and user_id == ADMIN_ID:
+        backup_data = db.export_data()
+        bio = io.BytesIO(backup_data.encode())
+        bio.name = f"backup_{datetime.now().strftime('%Y-%m-%d')}.json"
+        await context.bot.send_document(chat_id=user_id, document=bio, caption="✅ نسخة احتياطية كاملة للنظام.")
+
+# --- Main Execution ---
+def main():
+    if not TOKEN:
+        print("Error: BOT_TOKEN not found!")
+        return
+
+    # Start Flask keep-alive
     keep_alive()
-    
+
     # Start Telegram Bot
     application = ApplicationBuilder().token(TOKEN).build()
     
     application.add_handler(CommandHandler("start", start))
-    application.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_message))
+    application.add_handler(MessageHandler(filters.TEXT & (~filters.COMMAND), handle_message))
     application.add_handler(CallbackQueryHandler(button_handler))
-    application.add_error_handler(error_handler)
     
-    logger.info("Bot started successfully...")
-    await application.run_polling()
+    print("The Serpent Empire is Online... 🐍👑")
+    application.run_polling()
 
 if __name__ == '__main__':
-    try:
-        asyncio.run(main())
-    except (KeyboardInterrupt, SystemExit):
-        pass
-    except Exception as e:
-        logger.error(f"Fatal error: {e}")
-        traceback.print_exc()
+    main()
