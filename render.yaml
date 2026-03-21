@@ -1,9 +1,12 @@
 services:
   - type: web
-    name: serpent-bot-service
-    env: python
-    buildCommand: pip install -r requirements.txt
-    startCommand: gunicorn keep_alive:app & python main.py
-    envVars:
-      - key: PYTHON_VERSION
-        value: 3.10.0
+      name: serpent-bot-service
+          env: python
+              buildCommand: pip install -r requirements.txt
+                  startCommand: python main.py
+                      envVars:
+                            - key: PYTHON_VERSION
+                                    value: 3.10.0
+                                          - key: PORT
+                                                  value: 8080
+                                                  
