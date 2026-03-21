@@ -31,7 +31,7 @@ def home():
     return "The Serpent Empire Bot is Running! 🐍👑"
 
 def run_web_server():
-    port = int(os.environ.get("PORT", 8080))
+    port = int(os.environ.get("PORT", 10000))
     app.run(host='0.0.0.0', port=port)
 
 def keep_alive():
@@ -141,6 +141,7 @@ def main():
     keep_alive()
 
     # Start Telegram Bot
+    # Use application.run_polling() directly for modern python-telegram-bot
     application = ApplicationBuilder().token(TOKEN).build()
     
     application.add_handler(CommandHandler("start", start))
@@ -148,7 +149,7 @@ def main():
     application.add_handler(CallbackQueryHandler(button_handler))
     
     print("The Serpent Empire is Online... 🐍👑")
-    application.run_polling()
+    application.run_polling(close_loop=False)
 
 if __name__ == '__main__':
     main()
