@@ -4,7 +4,6 @@ import asyncio
 from telegram import Update, ReplyKeyboardMarkup, KeyboardButton
 from telegram.ext import ApplicationBuilder, CommandHandler, ContextTypes
 from database import Database
-from keep_alive import keep_alive
 
 # إعداد السجلات
 logging.basicConfig(format='%(asctime)s - %(name)s - %(levelname)s - %(message)s', level=logging.INFO)
@@ -62,21 +61,11 @@ async def run_bot():
     # إضافة المعالجات
     application.add_handler(CommandHandler("start", start))
     
-    # تشغيل البوت
-    async with application:
-        await application.initialize()
-        await application.start()
-        await application.updater.start_polling()
-        # إبقاء البوت يعمل
-        while True:
-            await asyncio.sleep(3600)
+    # تشغيل البوت بنظام Polling
+    await application.run_polling()
 
 if __name__ == '__main__':
-    # تشغيل سيرفر الـ Keep-Alive في الخلفية
-    logger.info("Starting Keep-Alive server...")
-    keep_alive()
-    
-    # تشغيل البوت
+    logger.info("Bot is starting as a Background Worker...")
     try:
         asyncio.run(run_bot())
     except KeyboardInterrupt:
