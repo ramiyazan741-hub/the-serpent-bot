@@ -1,59 +1,25 @@
 import os
 import logging
-import random
-import string
 import asyncio
-import io
-import traceback
-from datetime import datetime
-from dotenv import load_dotenv
-from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup, ReplyKeyboardMarkup, KeyboardButton
-from telegram.ext import ApplicationBuilder, CommandHandler, CallbackQueryHandler, ContextTypes, MessageHandler, filters
-from database import db
+from telegram import Update, ReplyKeyboardMarkup, KeyboardButton
+from telegram.ext import ApplicationBuilder, CommandHandler, ContextTypes
+from database import Database
 from keep_alive import keep_alive
 
-# Load environment variables
-load_dotenv()
-TOKEN = os.getenv("BOT_TOKEN")
-ADMIN_ID = int(os.getenv("ADMIN_ID"))
-ADMIN_USERNAME = os.getenv("ADMIN_USERNAME", "@Il27ll")
-
-# Logging
+# إعداد السجلات
 logging.basicConfig(format='%(asctime)s - %(name)s - %(levelname)s - %(message)s', level=logging.INFO)
 logger = logging.getLogger(__name__)
 
-# State & Security Management
-USER_STATES = {}
-LAST_INTERACTION = {} # Anti-flood: {user_id: timestamp}
+# جلب التوكن والآيدي من البيئة أو القيم الافتراضية
+TOKEN = os.getenv("BOT_TOKEN", "8604650675:AAGO7vX1GGeZkEXOyyqigZ1XzAAWTXE04XQ")
+ADMIN_ID = int(os.getenv("ADMIN_ID", "5172195739"))
 
-def generate_code(length=8):
-    return ''.join(random.choices(string.ascii_uppercase + string.digits, k=length))
+db = Database()
 
-# --- Security: Anti-Flood ---
-async def is_flooding(user_id):
-    now = datetime.now().timestamp()
-    last = LAST_INTERACTION.get(user_id, 0)
-    if now - last < 0.5: # Max 2 messages per second
-        return True
-    LAST_INTERACTION[user_id] = now
-    return False
-
-# --- Global Error Handler ---
-async def error_handler(update: object, context: ContextTypes.DEFAULT_TYPE) -> None:
-    logger.error(msg="Exception while handling an update:", exc_info=context.error)
-    try:
-        error_msg = f"⚠️ **خطأ في النظام!**\n\n`{str(context.error)}`"
-        await context.bot.send_message(chat_id=ADMIN_ID, text=error_msg, parse_mode='Markdown')
-    except: pass
-
-# --- Keyboards ---
 def get_admin_keyboard():
     keyboard = [
         [KeyboardButton("👑 لوحة التحكم"), KeyboardButton("📊 الإحصائيات")],
-        [KeyboardButton("➕ إضافة خدمة"), KeyboardButton("➖ حذف خدمة")],
-        [KeyboardButton("👥 إدارة الموظفين"), KeyboardButton("📢 إذاعة رسالة")],
-        [KeyboardButton("📜 الطلبات المعلقة"), KeyboardButton("🎯 إضافة مهمة")],
-        [KeyboardButton("💳 طرق الدفع"), KeyboardButton("📧 إيميل الاسترداد")],
+        [KeyboardButton("➕ إضافة خدمة"), KeyboardButton("👥 إدارة الموظفين")],
         [KeyboardButton("🐍 فريقي الشخصي"), KeyboardButton("💾 نسخة احتياطية")]
     ]
     return ReplyKeyboardMarkup(keyboard, resize_keyboard=True)
@@ -61,68 +27,58 @@ def get_admin_keyboard():
 def get_employee_keyboard():
     keyboard = [
         [KeyboardButton("🛒 طلب تفعيل"), KeyboardButton("💰 رصيدي")],
-        [KeyboardButton("👥 فريقي"), KeyboardButton("📈 المتصدرين")],
-        [KeyboardButton("📋 المهام والتحديات"), KeyboardButton("📞 تواصل مع الإدارة")]
+        [KeyboardButton("👥 فريقي"), KeyboardButton("📈 المتصدرين")]
     ]
     return ReplyKeyboardMarkup(keyboard, resize_keyboard=True)
 
-# --- Handlers ---
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user = update.effective_user
-    user_id = user.id
+    db_user = db.get_user(user.id)
     
-    if await is_flooding(user_id): return
-
-    # Check if user exists, if not create
-    db_user = await db.get_user(user_id)
     if not db_user:
-        # Check for referral
-        referrer_id = None
-        if context.args:
-            try:
-                ref_code = context.args[0]
-                referrer = await db.get_user_by_ref_code(ref_code)
-                if referrer:
-                    referrer_id = referrer['user_id']
-            except: pass
-        
-        await db.add_user(user_id, user.username or user.first_name, referrer_id)
-        db_user = await db.get_user(user_id)
+        db.add_user(user.id, user.full_name, user.username)
+        db_user = db.get_user(user.id)
 
-    if user_id == ADMIN_ID:
-        await update.message.reply_text(
-            f"👑 أهلاً بك يا إمبراطور الثعبان {user.first_name}!\n\nنظام التسويق التسلسلي مفعل وجاهز للعمل.",
-            reply_markup=get_admin_keyboard()
-        )
+    welcome_text = f"🐍 **أهلاً بك في إمبراطورية الثعبان** 🐍\n\n"
+    welcome_text += f"👤 الاسم: {db_user['name']}\n"
+    welcome_text += f"🎖 الرتبة: {db_user['role']}\n"
+    welcome_text += f"💰 الرصيد: {db_user['balance']}$\n"
+    welcome_text += f"🔗 نظام التسويق: تسلسلي (مفعل) ✅\n\n"
+    welcome_text += "استخدم القائمة أدناه للبدء."
+
+    if user.id == ADMIN_ID or db_user['role'] == "إمبراطور":
+        await update.message.reply_text(welcome_text, reply_markup=get_admin_keyboard(), parse_mode='Markdown')
     else:
-        await update.message.reply_text(
-            f"🐍 أهلاً بك في إمبراطورية الثعبان!\n\nرتبتك الحالية: {db_user['rank']}\nرصيدك: {db_user['balance']}$\n\nاستخدم القائمة أدناه للبدء.",
-            reply_markup=get_employee_keyboard()
-        )
+        await update.message.reply_text(welcome_text, reply_markup=get_employee_keyboard(), parse_mode='Markdown')
 
-# --- Main Execution ---
-async def main():
-    # Start Keep-Alive server
-    keep_alive()
+async def run_bot():
+    # بناء التطبيق
+    application = ApplicationBuilder().token(TOKEN).build()
     
-    # Build Application
-    app = ApplicationBuilder().token(TOKEN).build()
+    # حذف الـ Webhook القديم لضمان العمل بنظام Polling
+    await application.bot.delete_webhook(drop_pending_updates=True)
+    logger.info("Old webhooks deleted. Starting polling...")
+
+    # إضافة المعالجات
+    application.add_handler(CommandHandler("start", start))
     
-    # Add Handlers
-    app.add_handler(CommandHandler("start", start))
-    app.add_error_handler(error_handler)
-    
-    # Force delete webhook to fix "AI Domain" issue
-    print("Deleting old webhooks...")
-    await app.bot.delete_webhook(drop_pending_updates=True)
-    
-    # Start Polling
-    print("Bot is starting...")
-    await app.run_polling()
+    # تشغيل البوت
+    async with application:
+        await application.initialize()
+        await application.start()
+        await application.updater.start_polling()
+        # إبقاء البوت يعمل
+        while True:
+            await asyncio.sleep(3600)
 
 if __name__ == '__main__':
+    # تشغيل سيرفر الـ Keep-Alive في الخلفية
+    logger.info("Starting Keep-Alive server...")
+    keep_alive()
+    
+    # تشغيل البوت
     try:
-        asyncio.run(main())
+        asyncio.run(run_bot())
     except KeyboardInterrupt:
         pass
     except Exception as e:
